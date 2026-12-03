@@ -23,6 +23,10 @@ backups/
 coverage/
 *.log
 
+# Estado local de herramientas de agentes
+.claude/.headroom_wrap_*
+.serena/
+
 # SO / editores
 .DS_Store
 .vscode/
