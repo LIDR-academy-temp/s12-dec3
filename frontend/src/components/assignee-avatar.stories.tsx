@@ -7,6 +7,14 @@ const meta = preview.meta({
   component: AssigneeAvatar,
 })
 
+/** El fondo es el verde con nombre del tema (`--success`). */
+async function expectFondoVerde(avatar: HTMLElement) {
+  const fondo = avatar.firstElementChild as HTMLElement
+  await expect(getComputedStyle(fondo).backgroundColor).toMatch(
+    /^oklch\(0\.527 0\.154 150/,
+  )
+}
+
 /** El avatar es redondo y mide lo que un avatar, no lo que mida el nombre. */
 async function expectCirculo(avatar: HTMLElement) {
   const { width, height } = avatar.getBoundingClientRect()
@@ -28,6 +36,7 @@ export const ConNombre = meta.story({
     await expect(canvas.getByText('AL')).toBeVisible()
     await expect(avatar).toHaveTextContent(/^AL$/)
     await expectCirculo(avatar)
+    await expectFondoVerde(avatar)
   },
 })
 
@@ -43,6 +52,7 @@ export const SinNombre = meta.story({
     await expect(canvas.queryByText(/@/)).not.toBeInTheDocument()
     await expect(canvas.queryByText(/4821/)).not.toBeInTheDocument()
     await expectCirculo(avatar)
+    await expectFondoVerde(avatar)
   },
 })
 
@@ -56,6 +66,7 @@ export const SinAsignar = meta.story({
     await expect(canvas.getByText('?')).toBeVisible()
     await expect(avatar).toHaveTextContent(/^\?$/)
     await expectCirculo(avatar)
+    await expectFondoVerde(avatar)
   },
 })
 
@@ -77,5 +88,6 @@ export const NombreLargo = meta.story({
     await expect(avatar).toHaveTextContent(/^MV$/)
     await expect(canvas.queryByText(/Maximiliana/)).not.toBeInTheDocument()
     await expectCirculo(avatar)
+    await expectFondoVerde(avatar)
   },
 })

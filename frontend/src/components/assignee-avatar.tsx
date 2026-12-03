@@ -14,7 +14,7 @@ export function AssigneeAvatar({ assignee }: AssigneeAvatarProps) {
 
   return (
     <Avatar role="img" aria-label={label}>
-      <AvatarFallback className="text-xs font-medium">
+      <AvatarFallback className="bg-success text-success-foreground text-xs font-medium">
         {assignee ? assignee.initials : '?'}
       </AvatarFallback>
     </Avatar>
