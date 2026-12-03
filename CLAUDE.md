@@ -155,6 +155,13 @@ Organización de `src/`:
 
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
+### De dónde sale una pieza de interfaz nueva
+
+- Primero, del catálogo. Hoy en `src/components/ui/`: `alert`, `button`, `card`, `input`, `label` y `progress`.
+- Si la pieza falta, se trae con la CLI del catálogo (`npx shadcn@latest add <componente>`), no se escribe a mano.
+- Un elemento de interfaz escrito por su cuenta fuera de `ui/` es una decisión que se declara (en la respuesta y en el PR, con el porqué), no un descuido. Los contenedores de maquetación no cuentan.
+- Los colores van por su nombre (`src/index.css`). El hook `PostToolUse` `.claude/hooks/color-con-nombre.sh` avisa, sin bloquear, de un hexadecimal o de una clase de paleta cruda en `frontend/src/`.
+
 ## Reglas de proceso
 - Convenciones de base de datos (única fuente, no se copian aquí): @docs/convenciones/base-de-datos.md
 - Cualquier tarea de backend se hace con la skill `backend-feature` (`.claude/skills/backend-feature/SKILL.md`), sin que nadie tenga que pedirlo: plan por capas y parada para aprobarlo, tests de contrato con el subagente `test-writer`, rojo, tests congelados por su `shasum`, implementación con el subagente `implementer` hasta el verde, y cierre con `dbhub`, `openapi:check` y Postman.
