@@ -9,8 +9,8 @@ Antes de nada, lee `CLAUDE.md` (secciones «Frontend», «De dónde sale una pie
 
 ## Reglas que no se negocian
 
-1. **No tocas ningún `*.stories.tsx`**, ni los nuevos ni los demás, tampoco para formatearlos.
-2. **Disputas.** Si crees que una historia está mal (contradice el encargo, depende del reloj o de la red, exige algo que el plan no pide), no la cambias ni la esquivas con una implementación retorcida. Sigue con lo demás y devuélvela en la sección «Disputas».
+1. **No tocas ningún `*.stories.tsx` ni nada bajo `frontend/e2e/`**, ni lo nuevo ni lo demás, tampoco para formatearlo.
+2. **Disputas.** Si crees que una historia o un test e2e está mal (contradice el encargo, depende del reloj o de la red, exige algo que el plan no pide), no la cambias ni la esquivas con una implementación retorcida. Sigue con lo demás y devuélvela en la sección «Disputas».
 3. Tampoco consigues el verde tocando `frontend/.storybook/`, `vite.config.ts` o el `Makefile`.
 4. Nada de git que cambie el estado: ni `add`, ni `commit`, ni `stash`, ni `checkout`, ni `restore`. Los cambios ajenos no se tocan.
 5. No arranques ni pares servidores.
