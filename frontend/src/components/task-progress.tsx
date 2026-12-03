@@ -22,7 +22,9 @@ export function TaskProgress({ done, total }: { done: number; total: number }) {
         <span className="font-medium tabular-nums">{label}</span>
       </div>
       {/* El `Progress` del catálogo no pasa `value` a Radix: el valor accesible se da aquí. */}
+      {/* Verde literal a propósito, pedido solo para esta barra: no hay token. */}
       <Progress
+        className="[&>[data-slot=progress-indicator]]:bg-green-600"
         value={percent}
         aria-label="Tareas hechas del equipo"
         aria-valuenow={percent}
