@@ -38,9 +38,11 @@ Y es la suma de la vista por defecto (`pending` + `in_progress`) y de `?status=d
 
 ### 2. El resumen guarda el estado por tarea, no dos contadores
 
-Dos mapas `id → estado`: `teamStatuses`, lo que dio el servidor (`undefined` mientras se pide, `null` si falla), y `ownStatuses`, lo que ha cambiado quien mira desde la carga. Los números salen de superponer el segundo al primero.
+Tres mapas `id → estado`: `teamStatuses`, lo que dio el servidor (`undefined` mientras se pide, `null` si falla); `ownStatuses`, lo propio que el servidor ya ha confirmado desde la carga; y `pendingChanges`, los cambios en vuelo (sustituye a `pendingIds`). Los números salen de superponerlos en ese orden.
 
-Crear, cambiar y revertir escriben un id en `ownStatuses`, así que son idempotentes. Y como van aparte, una respuesta del resumen pedida antes de un cambio no lo pisa al llegar.
+Un cambio en vuelo solo sobrescribe ids ya contados y sobrevive a un cambio de filtro. Si falla se quita y no queda rastro: no puede meter en el total una tarea que otra persona haya mandado a la papelera. Lo confirmado va aparte para que una respuesta del resumen pedida antes no lo pise.
+
+Si el resumen falla y la vista se queda vacía porque se ha marcado algo como hecho, se dice que no queda nada abierto sin dar ninguna cifra.
 
 **Alternativa descartada:** dos contadores con `±1`: el rollback tiene que reproducir la transición inversa y un duplicado descuadra el número sin que nada lo note.
 
@@ -75,7 +77,7 @@ Si la consulta falla, hoy se trata como 0 (`.catch(() => [])`) y se muestra la b
 
 ### 5. Cuándo se ve
 
-Se ve solo si hay al menos una fila visible y el resumen está resuelto. Así no aparece en ninguno de los cuatro finales sin filas, que ya tienen su mensaje. En el de «no queda nada abierto» daría además un 100 % redundante con lo que ese mensaje ya dice.
+Se ve solo si hay al menos una fila visible y el resumen está resuelto; mientras se calcula guarda su hueco, invisible, para que las filas no se desplacen. Así no aparece en ninguno de los cuatro finales sin filas, que ya tienen su mensaje. En el de «no queda nada abierto» daría además un 100 % redundante con lo que ese mensaje ya dice.
 
 Si alguna consulta del resumen falla, se omite y no se avisa: la lista es lo importante, y un error añadido para un dato accesorio haría ruido.
 

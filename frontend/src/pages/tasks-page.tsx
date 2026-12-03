@@ -48,8 +48,8 @@ export function TasksPage() {
   const [teamStatuses, setTeamStatuses] = useState<
     ReadonlyMap<number, TaskStatus> | null | undefined
   >(undefined)
-  // Lo que he cambiado yo desde la carga. Va aparte para que una respuesta
-  // pedida antes del cambio no lo pise al llegar.
+  // Lo mío que el servidor ya ha confirmado desde la carga. Va aparte para que
+  // una respuesta pedida antes del cambio no lo pise al llegar.
   const [ownStatuses, setOwnStatuses] = useState<
     ReadonlyMap<number, TaskStatus>
   >(new Map())
@@ -60,7 +60,11 @@ export function TasksPage() {
   const [notice, setNotice] = useState<string | null>(null)
   // Tareas con un cambio de estado en vuelo, para no encadenar dos clics
   // sobre la misma fila antes de saber si el primero cuajó.
-  const [pendingIds, setPendingIds] = useState<ReadonlySet<number>>(new Set())
+  // Cambios de estado en vuelo y el estado pedido. Si fallan basta con
+  // quitarlos: no han escrito nada que haya que deshacer en el recuento.
+  const [pendingChanges, setPendingChanges] = useState<
+    ReadonlyMap<number, TaskStatus>
+  >(new Map())
 
   /**
    * El mismo predicado que aplica el servidor. Tenerlo también aquí es lo que
@@ -101,16 +105,16 @@ export function TasksPage() {
         // El total del equipo son dos alcances: lo abierto y lo hecho. El que
         // coincida con la lista recién cargada no se vuelve a pedir. De aquí sale
         // también distinguir «el espacio está vacío» de «no queda nada abierto».
-        const scopes = await Promise.all([
+        const statuses = await Promise.all([
           statusParam ? api.listTasks(token) : loaded,
           statusParam === 'done' ? loaded : api.listTasks(token, 'done'),
-        ]).catch(() => null)
-        if (cancelled) return
-
-        setTeamStatuses(
-          scopes &&
-            new Map(scopes.flat().map((task) => [task.id, task.status])),
-        )
+        ])
+          .then(
+            (scopes) =>
+              new Map(scopes.flat().map((task) => [task.id, task.status])),
+          )
+          .catch(() => null)
+        if (!cancelled) setTeamStatuses(statuses)
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -174,7 +178,8 @@ export function TasksPage() {
 
   const handleChangeStatus = useCallback(
     async (task: Task, status: TaskStatus) => {
-      if (!token || task.status === status || pendingIds.has(task.id)) return
+      if (!token || task.status === status || pendingChanges.has(task.id))
+        return
 
       const previousStatus = task.status
 
@@ -187,8 +192,7 @@ export function TasksPage() {
             item.id === task.id ? { ...item, status } : item,
           ) ?? current,
       )
-      recordStatus(task.id, status)
-      setPendingIds((current) => new Set(current).add(task.id))
+      setPendingChanges((current) => new Map(current).set(task.id, status))
       setStatusError(null)
       setNotice(
         // Si el cambio la saca de la vista actual, desaparecer no puede
@@ -207,7 +211,6 @@ export function TasksPage() {
             current,
         )
       } catch (error: unknown) {
-        recordStatus(task.id, previousStatus)
         setTasks(
           (current) =>
             current?.map((item) =>
@@ -221,25 +224,32 @@ export function TasksPage() {
           }`,
         )
       } finally {
-        setPendingIds((current) => {
-          const next = new Set(current)
+        setPendingChanges((current) => {
+          const next = new Map(current)
           next.delete(task.id)
           return next
         })
       }
     },
-    [matchesFilter, pendingIds, recordStatus, token],
+    [matchesFilter, pendingChanges, recordStatus, token],
   )
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
   // filtro: de aquí sale que marcar algo como hecho lo saque de la vista.
   const visibleTasks = tasks?.filter((task) => matchesFilter(task.status))
 
-  // El equipo entero: lo que dio el servidor con mis cambios encima.
-  const statuses = [
-    ...new Map([...(teamStatuses ?? []), ...ownStatuses]).values(),
-  ]
-  const doneCount = statuses.filter((status) => status === 'done').length
+  // El equipo entero: lo que dio el servidor, con lo mío confirmado y lo que
+  // está en vuelo encima. Un cambio en vuelo nunca añade una tarea al total.
+  const statuses = new Map([...(teamStatuses ?? []), ...ownStatuses])
+  for (const [id, status] of pendingChanges) {
+    if (statuses.has(id)) statuses.set(id, status)
+  }
+  const doneCount = [...statuses.values()].filter((s) => s === 'done').length
+  // Sin el recuento del servidor no hay cifra que dar, pero lo que yo haya
+  // marcado como hecho basta para no decir que el espacio está vacío.
+  const hasDone =
+    doneCount > 0 ||
+    [...ownStatuses.values(), ...pendingChanges.values()].includes('done')
 
   // El estado pedido, si de verdad es uno de los tres. Se busca en vez de
   // afirmarlo con un `as`: lo que viene de la URL no merece ese voto de
@@ -352,8 +362,12 @@ export function TasksPage() {
           </Alert>
         ) : visibleTasks.length > 0 ? (
           <>
-            {teamStatuses && (
-              <TaskProgress done={doneCount} total={statuses.length} />
+            {/* Mientras se calcula guarda su hueco, para que las filas no se
+                muevan bajo el cursor cuando llegue. */}
+            {teamStatuses !== null && (
+              <div className={teamStatuses ? undefined : 'invisible'}>
+                <TaskProgress done={doneCount} total={statuses.size} />
+              </div>
             )}
             <ul className="bg-background divide-y rounded-lg border">
               {visibleTasks.map((task) => (
@@ -361,7 +375,7 @@ export function TasksPage() {
                   key={task.id}
                   task={task}
                   onChangeStatus={handleChangeStatus}
-                  isBusy={pendingIds.has(task.id)}
+                  isBusy={pendingChanges.has(task.id)}
                 />
               ))}
             </ul>
@@ -388,16 +402,18 @@ export function TasksPage() {
             <Loader2Icon className="size-6 animate-spin" />
             <span className="sr-only">Comprobando si hay tareas hechas…</span>
           </div>
-        ) : doneCount > 0 ? (
+        ) : hasDone ? (
           // Tercer final: no queda nada abierto, pero el equipo sí ha hecho
           // cosas. Decir aquí «todavía no hay nada» sería contarle al equipo
           // que no ha hecho nada.
           <div className="bg-background rounded-lg border p-10 text-center">
             <p className="font-medium">No queda nada pendiente ni en curso</p>
             <p className="text-muted-foreground mx-auto mt-1 mb-4 max-w-sm text-sm">
-              {doneCount === 1
-                ? 'Hay 1 tarea terminada, que esta vista deja fuera a propósito.'
-                : `Hay ${doneCount} tareas terminadas, que esta vista deja fuera a propósito.`}
+              {!teamStatuses
+                ? 'Las tareas terminadas quedan fuera de esta vista a propósito.'
+                : doneCount === 1
+                  ? 'Hay 1 tarea terminada, que esta vista deja fuera a propósito.'
+                  : `Hay ${doneCount} tareas terminadas, que esta vista deja fuera a propósito.`}
             </p>
             <Button
               variant="outline"
