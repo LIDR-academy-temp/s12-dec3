@@ -1,0 +1,50 @@
+# Publica el Storybook del frontend en Chromatic en cada cambio propuesto, para
+# que la revisión visual se haga sobre las historias del PR.
+#
+# Antes de que funcione hay que crear el proyecto en Chromatic y guardar su token
+# en el secreto del repositorio `CHROMATIC_PROJECT_TOKEN`.
+name: chromatic
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# Si llegan dos pushes seguidos al mismo PR, solo interesa el último.
+concurrency:
+  group: chromatic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    name: Storybook en Chromatic
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Un PR desde un fork no recibe los secretos del repositorio: sin
+    # `CHROMATIC_PROJECT_TOKEN` el trabajo fallaría sin explicar por qué. Se
+    # salta limpiamente, con la misma condición que `revisor.yml`.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Chromatic compara contra builds anteriores y para eso necesita el
+          # historial completo, no solo el último commit.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci --legacy-peer-deps
+        working-directory: frontend
+
+      - uses: chromaui/action@v18
+        with:
+          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+          workingDir: frontend
