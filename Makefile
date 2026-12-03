@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: test-unit test-e2e help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: ui test-ui test-web test-unit test-e2e help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -123,6 +123,19 @@ test-unit: migrate ## Solo la suite unitaria (sin servidor ni base de datos)
 
 test-e2e: migrate ## Solo la suite funcional: peticiones HTTP reales contra la base de pruebas
 	@cd $(BACKEND) && node ace test functional
+
+# ---------------------------------------------------------------------------
+# interfaz (frontend)
+# ---------------------------------------------------------------------------
+
+ui: ## Arranca el catálogo de componentes (storybook dev, puerto 6006)
+	@cd $(FRONTEND) && npm run storybook
+
+test-ui: ## Corre las comprobaciones sobre las historias, sin ventana
+	@cd $(FRONTEND) && npx --no-install vitest run --project=storybook
+
+test-web: ## Corre el recorrido de navegador (Playwright)
+	@cd $(FRONTEND) && npx --no-install playwright test
 
 # ---------------------------------------------------------------------------
 # start
