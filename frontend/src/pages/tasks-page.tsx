@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,9 +43,16 @@ export function TasksPage() {
   // El filtro pedido no existe. Va aparte de `loadError` a propósito: son dos
   // finales distintos y compartirlos es justo lo que hay que evitar.
   const [invalidFilter, setInvalidFilter] = useState<string | null>(null)
-  // Cuántas tareas hechas hay, para distinguir «el espacio está vacío» de
-  // «no queda nada abierto». Solo se resuelve cuando hace falta.
-  const [doneCount, setDoneCount] = useState<number | null>(null)
+  // Estado de cada tarea viva del equipo, tal como lo dio el servidor:
+  // `undefined` mientras se pide y `null` si no se ha podido obtener.
+  const [teamStatuses, setTeamStatuses] = useState<
+    ReadonlyMap<number, TaskStatus> | null | undefined
+  >(undefined)
+  // Lo que he cambiado yo desde la carga. Va aparte para que una respuesta
+  // pedida antes del cambio no lo pise al llegar.
+  const [ownStatuses, setOwnStatuses] = useState<
+    ReadonlyMap<number, TaskStatus>
+  >(new Map())
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -67,6 +75,10 @@ export function TasksPage() {
     [statusParam],
   )
 
+  const recordStatus = useCallback((id: number, status: TaskStatus) => {
+    setOwnStatuses((current) => new Map(current).set(id, status))
+  }, [])
+
   useEffect(() => {
     if (!token) return
 
@@ -75,7 +87,8 @@ export function TasksPage() {
     setTasks(null)
     setLoadError(null)
     setInvalidFilter(null)
-    setDoneCount(null)
+    setTeamStatuses(undefined)
+    setOwnStatuses(new Map())
     setNotice(null)
     setStatusError(null)
 
@@ -85,14 +98,19 @@ export function TasksPage() {
         if (cancelled) return
         setTasks(loaded)
 
-        // Una vista por defecto vacía puede significar dos cosas muy
-        // distintas: que no hay nada, o que ya está todo hecho. Decir la
-        // primera cuando la verdad es la segunda le cuenta al equipo que no ha
-        // hecho nada. Una segunda consulta, y solo en este caso, lo resuelve.
-        if (statusParam || loaded.length > 0) return
+        // El total del equipo son dos alcances: lo abierto y lo hecho. El que
+        // coincida con la lista recién cargada no se vuelve a pedir. De aquí sale
+        // también distinguir «el espacio está vacío» de «no queda nada abierto».
+        const scopes = await Promise.all([
+          statusParam ? api.listTasks(token) : loaded,
+          statusParam === 'done' ? loaded : api.listTasks(token, 'done'),
+        ]).catch(() => null)
+        if (cancelled) return
 
-        const done = await api.listTasks(token, 'done').catch(() => [])
-        if (!cancelled) setDoneCount(done.length)
+        setTeamStatuses(
+          scopes &&
+            new Map(scopes.flat().map((task) => [task.id, task.status])),
+        )
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -141,6 +159,7 @@ export function TasksPage() {
       // La API devuelve la lista con las más recientes primero, así que la
       // recién creada entra por arriba. Sin recargar ni volver a pedirla.
       setTasks((current) => [created, ...(current ?? [])])
+      recordStatus(created.id, created.status)
       setTitle('')
 
       // Toda tarea nace pendiente, así que con el filtro puesto en otro estado
@@ -168,6 +187,7 @@ export function TasksPage() {
             item.id === task.id ? { ...item, status } : item,
           ) ?? current,
       )
+      recordStatus(task.id, status)
       setPendingIds((current) => new Set(current).add(task.id))
       setStatusError(null)
       setNotice(
@@ -180,12 +200,14 @@ export function TasksPage() {
 
       try {
         const updated = await api.updateTaskStatus(task.id, status, token)
+        recordStatus(updated.id, updated.status)
         setTasks(
           (current) =>
             current?.map((item) => (item.id === updated.id ? updated : item)) ??
             current,
         )
       } catch (error: unknown) {
+        recordStatus(task.id, previousStatus)
         setTasks(
           (current) =>
             current?.map((item) =>
@@ -206,12 +228,18 @@ export function TasksPage() {
         })
       }
     },
-    [matchesFilter, pendingIds, token],
+    [matchesFilter, pendingIds, recordStatus, token],
   )
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
   // filtro: de aquí sale que marcar algo como hecho lo saque de la vista.
   const visibleTasks = tasks?.filter((task) => matchesFilter(task.status))
+
+  // El equipo entero: lo que dio el servidor con mis cambios encima.
+  const statuses = [
+    ...new Map([...(teamStatuses ?? []), ...ownStatuses]).values(),
+  ]
+  const doneCount = statuses.filter((status) => status === 'done').length
 
   // El estado pedido, si de verdad es uno de los tres. Se busca en vez de
   // afirmarlo con un `as`: lo que viene de la URL no merece ese voto de
@@ -323,16 +351,21 @@ export function TasksPage() {
             </AlertDescription>
           </Alert>
         ) : visibleTasks.length > 0 ? (
-          <ul className="bg-background divide-y rounded-lg border">
-            {visibleTasks.map((task) => (
-              <TaskItem
-                key={task.id}
-                task={task}
-                onChangeStatus={handleChangeStatus}
-                isBusy={pendingIds.has(task.id)}
-              />
-            ))}
-          </ul>
+          <>
+            {teamStatuses && (
+              <TaskProgress done={doneCount} total={statuses.length} />
+            )}
+            <ul className="bg-background divide-y rounded-lg border">
+              {visibleTasks.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  onChangeStatus={handleChangeStatus}
+                  isBusy={pendingIds.has(task.id)}
+                />
+              ))}
+            </ul>
+          </>
         ) : statusParam ? (
           // Segundo final: el filtro es válido y ahora mismo no hay nada en
           // ese estado. Es una respuesta legítima, no un fallo.
@@ -346,7 +379,7 @@ export function TasksPage() {
               filtro o vuelve a la vista por defecto.
             </p>
           </div>
-        ) : doneCount === null ? (
+        ) : teamStatuses === undefined ? (
           <div
             className="text-muted-foreground flex justify-center p-10"
             role="status"
