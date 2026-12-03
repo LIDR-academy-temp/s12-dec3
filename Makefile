@@ -14,7 +14,7 @@ BACKEND  := backend
 FRONTEND := frontend
 
 .DEFAULT_GOAL := help
-.PHONY: ui test-ui test-web test-unit test-e2e help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
+.PHONY: hooks ui test-ui test-web test-unit test-e2e help setup start install env db-up db-down migrate seed db-readonly copia-produccion test clean
 
 # La ayuda se genera a partir de los comentarios `## ...` de cada target, para
 # que no haya un segundo listado que mantener a mano y que pueda divergir.
@@ -40,6 +40,12 @@ install:
 	@cd $(BACKEND) && npm install
 	@echo "📦 Instalando dependencias del frontend..."
 	@cd $(FRONTEND) && npm install
+
+# La ruta de los hooks vive en la configuración local de git, que no viaja en el
+# clon: hay que lanzarlo una vez en cada copia del repositorio.
+hooks: ## Instala los hooks de git del repo (pre-push: comprueba las historias)
+	@git config core.hooksPath .githooks
+	@echo "🪝 Hooks activados desde .githooks/. Para saltarse el pre-push: git push --no-verify"
 
 env:
 	@if [ ! -f $(BACKEND)/.env ]; then \

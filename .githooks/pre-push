@@ -1,0 +1,22 @@
+#!/bin/sh
+# Corre las comprobaciones de las historias antes de que el trabajo salga de esta
+# máquina. Se instala con `make hooks`: un hook de git no viaja activado en el clon.
+#
+# `make test-web` NO se corre aquí a propósito: necesita la aplicación levantada
+# (frontend, backend y base de datos), y un disparador que falla porque el
+# servidor no estaba se desactiva a la segunda. El recorrido se lanza a mano.
+#
+# Comprueba los ficheros del directorio de trabajo, no los commits que se envían.
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+echo "pre-push: comprobando las historias del catálogo (make test-ui)..."
+
+if ! make test-ui; then
+	echo ""
+	echo "❌ Push cancelado: las comprobaciones de las historias han fallado."
+	echo "   Para verlo con detalle:  make test-ui"
+	echo "   Para explorarlo en el navegador:  make ui"
+	echo "   Para saltarte esta comprobación:  git push --no-verify"
+	exit 1
+fi

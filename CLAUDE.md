@@ -75,7 +75,7 @@ npm run lint      # oxlint (NO eslint)
 npm run format    # prettier --write .
 ```
 
-Desde la raíz: `make ui` (catálogo Storybook, puerto 6006), `make test-ui` (comprobaciones sobre las historias con Vitest en Chromium, sin ventana) y `make test-web` (el recorrido de navegador de `frontend/e2e/` con Playwright: registro y primera tarea; necesita `make start` en marcha, con la base migrada, y deja en la de desarrollo la cuenta y la tarea que crea). Solo hay ese recorrido a propósito: los estados de un componente se comprueban en sus historias. No hay tests unitarios de frontend fuera de las historias, que viven al lado de cada componente.
+Desde la raíz: `make ui` (catálogo Storybook, puerto 6006), `make test-ui` (comprobaciones sobre las historias con Vitest en Chromium, sin ventana) y `make test-web` (el recorrido de navegador de `frontend/e2e/` con Playwright: registro y primera tarea; necesita `make start` en marcha, con la base migrada, y deja en la de desarrollo la cuenta y la tarea que crea). Solo hay ese recorrido a propósito: los estados de un componente se comprueban en sus historias. `make hooks` (una vez por clon) activa `.githooks/pre-push`, que corre `make test-ui` y cancela el push si falla; `test-web` queda fuera porque necesita la aplicación levantada, y `git push --no-verify` lo salta. No hay tests unitarios de frontend fuera de las historias, que viven al lado de cada componente.
 
 ## Arquitectura del backend
 
